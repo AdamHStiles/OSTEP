@@ -1,6 +1,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/wait.h>
 
 int main() {
@@ -14,6 +15,12 @@ int main() {
     } else if (rc == 0) {
         // child proccess goes down this path
         printf("child (pid: %d)\n", (int) getpid());
+        char *myargs[3];
+        myargs[0] = strdup("wc");
+        myargs[1] = strdup("proc_api.c");
+        myargs[2] = NULL; // marks the end of the array
+                          //
+        execvp(myargs[0], myargs);
     } else {
         // parent proccess goes down this path
         int rc_wait = wait(NULL);
