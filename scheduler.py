@@ -1,4 +1,5 @@
-from abc import abstractmethod
+from abc import ABC, abstractmethod
+from collections import deque
 
 class Job:
     job_id : str
@@ -29,7 +30,7 @@ class Job:
     def response_time(self) -> int:
         return self.start_time[0] - self.arrival_time
 
-class Scheduler: 
+class Scheduler(ABC): 
     jobs : list[Job]
     schedule : list[Job]
 
@@ -39,13 +40,13 @@ class Scheduler:
 
     def average_turnaround(self) -> int:
         total_turnaround = 0
-        for job in self.schedule:
+        for job in self.jobs:
             total_turnaround += job.turnaround_time()
         return total_turnaround / len(self.schedule)
 
     def average_response(self) -> int:
         total_response = 0
-        for job in self.schedule:
+        for job in self.jobs:
             total_response += job.response_time()
         return total_response / len(self.schedule)
 
@@ -61,6 +62,7 @@ class FIFO(Scheduler):
         self.schedule = sorted(self.jobs, key=lambda job: job.arrival_time)
         current_time = 0
         for job in self.schedule:
+            current_time = max(current_time, job.arrival_time)
             job.start_time.append(current_time)
             job.completion_time = current_time + job.length
             current_time += job.length
@@ -72,7 +74,7 @@ class SJF(Scheduler):
 
     def make_schedule(self):
         self.schedule = sorted(self.jobs, key=lambda job: job.length)
-        current_time = 0
+        current_time = self.schedule[0].arrival_time
         for job in self.schedule:
             job.start_time.append(current_time)
             job.completion_time = current_time + job.length
@@ -86,44 +88,31 @@ class RR(Scheduler):
         super().__init__(jobs)
         self.time_slice = time_slice
 
-    def _is_schedule_complete(self) -> bool:
-        for job in self.jobs:
-            if job.completion_time < 0:
-                return False
-        return True
-
-    def _is_job_complete(self, job : Job) -> bool:
-        if (job.repeats * self.time_slice) == job.length or job.completion_time >= 0:
-            return True
-        else:
-            return False
-
-    def _get_next_job(self, time : int) -> Job:
-        next_job = self.jobs[(time + 1) % len(self.jobs)]
-        if next_job.arrival_time > time  or self._is_job_complete(next_job):
-            for job in self.jobs:
-                if job.arrival_time <= time and not self._is_job_complete(job):
-                    return job        
-            return None # if there are no valid jobs
-        return next_job
-
-    def make_schedule(self):
-        done = False
+    def make_schedule(self) -> None:
+        arrivals = deque(sorted(self.jobs, key=lambda job: job.arrival_time))
+        remaining = {job: job.length for job in jobs}
+        ready = deque()
         time = 0
-        self.jobs.sort(key=lambda job: job.arrival_time)
-        while not done:
-            current_job = self._get_next_job(time)
+        while arrivals or ready:
+            if not ready: # CPU idle, jump ot next
+                time = max(time, arrivals[0].arrival_time)
+            while arrivals and arrivals[0].arrival_time <= time:
+                ready.append(arrivals.popleft())
 
-            if current_job:
-                current_job.start_time.append(time)
-                self.schedule.append(current_job)
-                current_job.repeats += 1
-                if self._is_job_complete(current_job):
-                    current_job.completion_time = time + self.time_slice
+            job = ready.popleft()
+            run = min(self.time_slice, remaining[job])
+            job.start_time.append(time)
+            self.schedule.append(job)
+            time += run
+            remaining[job] -= run
 
-            time += self.time_slice
-            done = self._is_schedule_complete()
-    
+            while arrivals and arrivals[0].arrival_time <= time:
+                ready.append(arrivals.popleft())
+            if remaining[job] > 0:
+                ready.append(job)
+            else: 
+                job.completion_time = time
+        
     def print_schedule(self):
         repeat_count = {}
         for job in self.schedule:
@@ -165,5 +154,4 @@ if __name__ == "__main__":
 
     print(f"RR average turnaround {rr.average_turnaround()}")
     print(f"RR average response {rr.average_response()}") 
-    del fifo, sjf, rr, jobs
     print()
