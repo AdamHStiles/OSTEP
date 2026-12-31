@@ -1,14 +1,14 @@
 from abc import ABC, abstractmethod
 from collections import deque
+from random import randint
 
 class Job:
-    job_id : str
+    job_id : int
     arrival_time : int
     length : int
 
     start_time: list[int]
     completion_time : int
-    repeats : int # number of times repeated in RR 
 
     
     def __init__(self, job_id, arrival_time, length):
@@ -17,7 +17,6 @@ class Job:
         self.length = length
 
         self.completion_time = -1
-        self.repeats = 0
         self.start_time = []
 
     def __repr__(self):
@@ -42,13 +41,13 @@ class Scheduler(ABC):
         total_turnaround = 0
         for job in self.jobs:
             total_turnaround += job.turnaround_time()
-        return total_turnaround / len(self.schedule)
+        return total_turnaround / len(self.jobs)
 
     def average_response(self) -> int:
         total_response = 0
         for job in self.jobs:
             total_response += job.response_time()
-        return total_response / len(self.schedule)
+        return total_response / len(self.jobs)
 
     @abstractmethod
     def make_schedule(self) -> None:
@@ -66,20 +65,25 @@ class FIFO(Scheduler):
             job.start_time.append(current_time)
             job.completion_time = current_time + job.length
             current_time += job.length
-        print(self.schedule)
 
 class SJF(Scheduler):
     def __init__(self, jobs : Job):
         super().__init__(jobs)
 
     def make_schedule(self):
-        self.schedule = sorted(self.jobs, key=lambda job: job.length)
-        current_time = self.schedule[0].arrival_time
-        for job in self.schedule:
-            job.start_time.append(current_time)
-            job.completion_time = current_time + job.length
-            current_time += job.length
-        print(self.schedule)
+        waiting = list(self.jobs)
+        time = 0
+        while waiting:
+            arrived = [job for job in waiting if job.arrival_time <= time]
+            if not arrived: # CPU idle, jump to next
+                time = min(job.arrival_time for job in waiting)
+                continue
+            job = min(arrived, key=lambda job: job.length)
+            waiting.remove(job)
+            job.start_time.append(time)
+            time += job.length
+            job.completion_time = time
+            self.schedule.append(job)
 
 class RR(Scheduler):
     time_slice : int
@@ -90,7 +94,7 @@ class RR(Scheduler):
 
     def make_schedule(self) -> None:
         arrivals = deque(sorted(self.jobs, key=lambda job: job.arrival_time))
-        remaining = {job: job.length for job in jobs}
+        remaining = {job: job.length for job in self.jobs}
         ready = deque()
         time = 0
         while arrivals or ready:
@@ -121,37 +125,25 @@ class RR(Scheduler):
             print(f"{job.job_id}: started at {job.start_time[repeat_count[job]]}")
             repeat_count[job] += 1
          
-def reset_jobs(jobs : list[Job]):
-    for job in jobs:
-        job.completion_time = -1
-        job.repeats = 0
-        job.start_time = []
-
 if __name__ == "__main__":
-    jobs = [
-        Job("jobA", 0, 200),
-        Job("jobB", 0, 200),
-        Job("jobC", 0, 200),
-    ]
+    JOBS = 2_000
+    MAX_LENGTH = 1_000
+    MAX_ARRIVAL = 1_250_000
+    jobs = [Job(id, 
+            randint(0, MAX_ARRIVAL), 
+            randint(1, MAX_LENGTH))
+            for id in range(JOBS)]
     fifo = FIFO(jobs)
-    print('FIFO Schedule:')
     fifo.make_schedule()
-    print(f"FIFO average turnaround {fifo.average_turnaround()}")
-    print(f"FIFO average response {fifo.average_response()}") 
-    reset_jobs(jobs) 
+    print(f"FIFO Average Turnaround time {fifo.average_turnaround()}")
+    print(f"FIFO Average response time {fifo.average_response()}")
 
     sjf = SJF(jobs)
-    print('SJF Schedule:')
     sjf.make_schedule()
-    print(f"SJF average turnaround {sjf.average_turnaround()}")
-    print(f"SJF average response {sjf.average_response()}") 
-    reset_jobs(jobs) 
+    print(f"SJF Average Turnaround time {sjf.average_turnaround()}")
+    print(f"SJF Average Response time {sjf.average_response()}")
 
-    rr = RR(jobs, time_slice=10)
-    print("RR Schedule") 
+    rr = RR(jobs, time_slice=25)
     rr.make_schedule()
-    print(f"RR Jobs: {rr.jobs}") 
-
-    print(f"RR average turnaround {rr.average_turnaround()}")
-    print(f"RR average response {rr.average_response()}") 
-    print()
+    print(f"RR Average turnaround time {rr.average_turnaround()}")
+    print(f"RR Average response time {rr.average_response()}")
